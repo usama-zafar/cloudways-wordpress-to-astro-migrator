@@ -1,0 +1,73 @@
+# Deploying on Cloudways Velocity
+
+Source: Cloudways KB, "How to Launch an Application on Cloudways Velocity".
+
+## What the Agent Does
+
+1. Confirm `npm run build` passes on Node 22 with no errors.
+2. Confirm `.env` is in `.gitignore` and no secrets are committed.
+3. Push the final code to the branch the user will deploy (default `main`).
+4. Hand the user the settings table below, filled in.
+
+## What the User Does in the Cloudways UI
+
+The agent cannot do these steps. Connecting GitHub needs an OAuth sign in by the user.
+
+1. Cloudways Platform, Velocity, Get Started (or Applications, Add Application).
+2. Choose a plan. Each plan has an application limit and fixed resources.
+3. Enter server name and region, then Continue.
+4. Select Git provider GitHub and click Connect.
+5. Sign in to GitHub and install **Cloudways Deploy**. Choose **Only select repositories** and pick the migration repo.
+6. Select the repository, then Continue.
+7. Review build settings (table below).
+8. Add environment variables if any. Mark secrets as Sensitive. Sensitive values cannot be viewed after saving.
+9. Skip the custom domain for now and use the temporary domain for testing.
+10. Pick the location and click Deploy Now. Wait for "Setting up your Velocity Server" and "Building your application" to finish.
+
+## Settings to Hand the User
+
+| Setting | Value |
+|---|---|
+| Plan | Starter for small sites, Professional or higher for large media heavy sites |
+| Region | Closest to most visitors |
+| Repository | `<owner>/<repo>` |
+| Branch | `main` |
+| Framework Preset | Astro |
+| Node version | Node 22 LTS |
+| Root Directory | `/` |
+| Build command | `npm run build` (keep the preset default unless it differs) |
+| Output directory | `dist` (keep the preset default unless it differs) |
+| Environment variables | None needed for a static build, unless analytics or forms need keys |
+
+## Plan Reference (from the KB)
+
+| Plan | Price | Apps | vCPU | RAM | CDN bandwidth |
+|---|---|---|---|---|---|
+| Starter | $20/mo | 5 | 2 | 2 GB | 250 GB |
+| Professional | $30/mo | 8 | 2 | 4 GB | 400 GB |
+| Growth | $50/mo | 14 | 4 | 8 GB | 700 GB |
+| Scale | $100/mo | 30 | 8 | 16 GB | 1200 GB |
+
+Extra charges per the KB are $0.033 per GB for offsite backups and $0.02 per GB for CDN bandwidth over the plan allowance. Prices may change, so check the Cloudways platform before quoting.
+
+## Deploying Through the Cloudways MCP (no UI needed)
+
+When the account's GitHub connection is active (`velocity_tools` > `velocity_vcs_connections_get`), the agent can do the whole launch itself after the user approves the paid plan:
+
+1. Push the repo, then confirm Velocity can see it: `velocity_vcs_namespaces_list` (refresh) > `velocity_vcs_repos_list` with that namespace_id.
+2. `velocity_vcs_repo_inspect` should detect `astro-csr` (catalog_id 6), npm and `dist`.
+3. `velocity_plan_activate` with plan_id, cloud `do`, region, repo, branch, platform `github`, namespace_id, framework_id 6, node_runtime_version_id (the id, not "22"), app_mode `csr`, build_config, server_label, app_label and **`server_storage` (required, otherwise 422)**. Poll both returned operations (`add_server` and `node_build`), which take about 6 minutes.
+4. `velocity_app_overview_get` returns the temporary domain (`nodejs-<server>-<app>.cloudwaysnodeapps.com`). Auto-deploy on push is on by default (trigger `webhook` in `velocity_deployment_history_list`).
+
+Velocity behaviours to plan for:
+- **Env vars don't reach the build.** `SITE_URL` set with `velocity_env_vars_upsert` was ignored by `astro build`. Hard-code the site URL default in `astro.config.mjs` and change it at cutover.
+- **Unknown URLs get `index.html` with HTTP 200** (SPA fallback in CSR mode). `dist/404.html` isn't used. Mitigation: a small script on the home page swaps in `/404.html` (noindex) when the path isn't `/`. The status code stays 200, so tell the user.
+- **Web rules work for Velocity apps** (`apps` > `app_web_rules_update`, which replaces the whole list per type). `/feed/` > `/feed.xml` as `internal` and `/feed` > `/feed/` as `permanent` fixed the RSS URL.
+- **Static assets (css, images, txt) are edge-cached for a year** on the temporary domain, and `cloudflare_purge_domain` refuses because no CDN domain exists yet. HTML, xml and the feed are not cached. Give changed CSS a new filename instead of editing it in place.
+- `app_purge_cache` and some overview calls can return "access token is invalid" while other calls work. Retry with a different read call before assuming the token is dead.
+
+## After Deploy
+
+- Run the Verification list in `SKILL.md` against the temporary domain.
+- Ask the user whether pushes to the branch redeploy automatically in their account. If not, they redeploy from the Velocity app page after each push.
+- Custom domain is added later from the application overview. DNS points to the Cloudways Cloudflare zone with an A or CNAME record as shown in the UI.
