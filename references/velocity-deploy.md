@@ -60,7 +60,7 @@ When the account's GitHub connection is active (`velocity_tools` > `velocity_vcs
 4. `velocity_app_overview_get` returns the temporary domain (`nodejs-<server>-<app>.cloudwaysnodeapps.com`). Auto-deploy on push is on by default (trigger `webhook` in `velocity_deployment_history_list`).
 
 Velocity behaviours to plan for:
-- **Env vars don't reach the build.** `SITE_URL` set with `velocity_env_vars_upsert` was ignored by `astro build`. Hard-code the site URL default in `astro.config.mjs` and change it at cutover.
+- **Env vars don't reach the build.** `SITE_URL` set with `velocity_env_vars_upsert` was ignored by `astro build`. Put the site URL default in the project's `astro.config.mjs` (the temporary domain until cutover), then change it and push at cutover.
 - **Unknown URLs get `index.html` with HTTP 200** (SPA fallback in CSR mode). `dist/404.html` isn't used. Mitigation: a small script on the home page swaps in `/404.html` (noindex) when the path isn't `/`. The status code stays 200, so tell the user.
 - **Web rules work for Velocity apps** (`apps` > `app_web_rules_update`, which replaces the whole list per type). `/feed/` > `/feed.xml` as `internal` and `/feed` > `/feed/` as `permanent` fixed the RSS URL.
 - **Static assets (css, images, txt) are edge-cached for a year** on the temporary domain, and `cloudflare_purge_domain` refuses because no CDN domain exists yet. HTML, xml and the feed are not cached. Give changed CSS a new filename instead of editing it in place.
@@ -68,6 +68,6 @@ Velocity behaviours to plan for:
 
 ## After Deploy
 
-- Run the Verification list in `SKILL.md` against the temporary domain.
-- Ask the user whether pushes to the branch redeploy automatically in their account. If not, they redeploy from the Velocity app page after each push.
-- Custom domain is added later from the application overview. DNS points to the Cloudways Cloudflare zone with an A or CNAME record as shown in the UI.
+- Run the Verification list in `SKILL.md` against the temporary domain. Crawl every old URL and compare titles, not only status codes: Velocity answers unknown paths with the home page and HTTP 200.
+- Confirm auto-deploy works: push a commit and check that `velocity_deployment_history_list` shows a `webhook` deployment of that SHA with status `success`.
+- Custom domain is added later from the application overview. DNS points to the Cloudways Cloudflare zone with an A or CNAME record as shown in the UI. At cutover, change the site URL in `astro.config.mjs`, push, and recheck canonical, sitemap, RSS and `robots.txt`.

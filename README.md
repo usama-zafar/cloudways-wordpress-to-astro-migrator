@@ -1,4 +1,4 @@
-# wordpress-to-astro
+# cloudways-wordpress-to-astro-migrator
 
 A [Hermes Agent](https://hermes-agent.nousresearch.com/docs) skill that moves a content-focused WordPress
 site to [Astro](https://astro.build), pushes the project to GitHub and deploys it on
@@ -33,7 +33,7 @@ password or token into chat, and none are stored in the skill.
 ## Install
 
 ```bash
-git clone https://github.com/<owner>/wordpress-to-astro-skill ~/.hermes/skills/devops/wordpress-to-astro
+git clone https://github.com/<owner>/cloudways-wordpress-to-astro-migrator ~/.hermes/skills/cloudways-wordpress-to-astro-migrator
 ```
 
 Then ask Hermes something like *"Migrate my WordPress site to Astro and deploy it on Velocity."*

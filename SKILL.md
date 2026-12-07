@@ -1,5 +1,5 @@
 ---
-name: wordpress-to-astro
+name: cloudways-wordpress-to-astro-migrator
 description: Use when moving WordPress to Astro on Cloudways Velocity.
 version: 0.3.0
 author: Cloudways
@@ -151,7 +151,7 @@ After the user confirms the app is live, run the verification below against the 
 - **Cloudways server access via MCP.** Create a dedicated credential (`apps` toolset `app_credentials_create`), then attach a locally generated ed25519 key to it (`ssh_keys` toolset `ssh_key_create` with `app_creds_id`) and connect with the key only. Save host, user and password to `~/.hermes/.env` (chmod 600) and add a `Host` entry to `~/.ssh/config`. SFTP works right away, chrooted to the app root (`public_html/` is relative). `app_ssh_access_update enable` can report "Operation completed" while shell stays off (`Shell access is disabled !`). Retry once at most, then ask the user to enable SSH for that credential in the Cloudways UI (Application, Access Details). Do not claim shell works because the user says SSH is on: check `app_ssh_access_get` and an actual `ssh host 'echo ok'`. The AI Agent's MCP screen is not the app's SSH toggle. Without a shell there is no WP-CLI, so you can't create an Application Password from the server.
 - **Cloudways WP AI Builder sites.** A `wvc-theme` theme, `wvc_template` post type and `wvc/v1` REST namespace mean the site was made with the Cloudways AI builder. Don't rebuild the design by hand: capture the hydrated DOM, template it with `scripts/build-templates.py` and round-trip check it. See `references/wvc-builder-sites.md`.
 - **`write_file` is limited to `~/.hermes`** (HERMES_WRITE_SAFE_ROOT). Write project files in the scratch dir and `cp` them into the project with the terminal.
-- **Visual parity checks.** The shared browser drops the connection on long full-page captures. Use local puppeteer with `chrome-headless-shell`. If `npx puppeteer browsers install` leaves an empty folder, unzip the downloaded zip with Python `zipfile` (and keep file modes), then pass `executablePath`.
+- **Visual parity checks.** Run `scripts/parity-check.mjs` with local puppeteer rather than the shared browser, which can drop the connection on long full-page captures. If `npx puppeteer browsers install` leaves an empty folder, unzip the downloaded zip with Python `zipfile` (keeping file modes), then pass the binary as `CHROME`.
 - **Node 22 check.** Velocity builds on Node 22. Download the official `node-v22.x-linux-x64.tar.gz` (the `.xz` needs `xz`, which may be missing), check the SHA256, then run `npm install && npm run build` in a clean copy.
 - **Secrets in the repo.** Never commit `.env`, Application Passwords or tokens. Add `.env` to `.gitignore` before the first commit.
 
@@ -161,7 +161,14 @@ After the user confirms the app is live, run the verification below against the 
 - Post and page counts in `src/content/` match the WordPress inventory, and the number of built routes matches `migration/exported-permalinks.txt`
 - `npm run build` passes with zero errors on Node 22
 - Zero unmatched URLs between `old-urls.txt` and the new build (after redirects)
-- 10 spot checked posts match the original visually and textually
+- `scripts/parity-check.mjs` run against the live site at 1440 and 390 px width: same status and title, page height within a few px, text overlap near 1.00 on every page that should match. Explain any page that differs on purpose (archives, 404). When reporting, state what it measures: status, title, height and word overlap. It is not a pixel diff, so also look at the screenshot pairs yourself before calling the design identical.
+- On the deployed domain, every old URL returns 200 **and its own title**, not the home page title. Velocity serves unknown paths as the home page with 200, so a status-only crawl passes even when pages are missing.
+- Every `src`/`href` path linked from the built pages returns 200 on the deployed domain
 - Lighthouse on the temporary domain is at or above the old site for Performance and SEO
 - `/sitemap-index.xml` and `/feed/` resolve on the temporary domain
 - User signed off on design and did the DNS cutover themselves
+
+## Maintaining This Skill
+
+- This skill is also published as a GitHub repo with a `README.md` (steps, migration, deployment). When you change the procedure, update `README.md` to match. Push the change from a copy of the skill folder, so no `.git` ends up inside `~/.hermes/skills/`.
+- Before every push, scan all files for site URLs, server or app IDs, usernames and secrets (Golden Rule 7). Use placeholders like `<server_id>` in examples.
