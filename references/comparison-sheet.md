@@ -63,7 +63,11 @@ any hard-coded builder text (counts, testimonials) carried over as is.
 ## 6. Not checked
 List anything skipped (Lighthouse, mobile screenshots reviewed by eye, etc).
 
-## 7. Open items for the user
+## 7. Deployment attempts
+| # | Deployment id | Trigger | Commit | Result | Cause | Fix |
+|---|---|---|---|---|---|---|
+
+## 8. Open items for the user
 SFTP users and IP allowlist to remove, passwords to rotate, WordPress kept as rollback for 30 days, domain and
 DNS cutover steps.
 ```

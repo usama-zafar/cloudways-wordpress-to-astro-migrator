@@ -66,6 +66,32 @@ Velocity behaviours to plan for:
 - **Static assets (css, images, txt) are edge-cached for a year** on the temporary domain, and `cloudflare_purge_domain` refuses because no CDN domain exists yet. HTML, xml and the feed are not cached. Give changed CSS a new filename instead of editing it in place.
 - `app_purge_cache` and some overview calls can return "access token is invalid" while other calls work. Retry with a different read call before assuming the token is dead.
 
+## Deploy-retry loop (mandatory, automatic)
+
+After `velocity_plan_activate` (or `velocity_app_create`), never assume the first build worked. Loop, at most
+5 attempts, without asking the user again:
+
+1. Poll `operation_status` of the `add_server` operation until `is_completed: 1`. Do not push or redeploy
+   before that: builds started during provisioning get `cancelled` or `failed` with no build log.
+2. Read `velocity_deployment_history_list`. Wait while the latest deployment is `pending`.
+3. `success`: check the temporary domain (`/` and one inner page return 200 with their own titles). Done.
+4. `failed` or `cancelled`: find the cause.
+   - No `build_log` and `started_at: null`: the server was not ready (infrastructure). No repo change needed.
+   - Build log present: read it (`velocity_deployment_get` gives a signed log URL). Fix the repo (dependency,
+     Node version, build error), reproduce with `npm run build` locally, commit and push.
+5. Redeploy: `velocity_build_config_get`, then `velocity_build_config_update` with that build config,
+   `deploy: true`. Poll the returned operation id. Go to 2.
+
+Record every attempt in a table and include it in the final report and in `migration/COMPARISON.md`:
+
+| # | Deployment id | Trigger | Commit | Result | Cause | Fix |
+|---|---|---|---|---|---|---|
+| 1 | `<id>` | build (plan activation) | `<sha1>` | cancelled | server still provisioning | waited for add_server |
+| 2 | `<id>` | webhook (push) | `<sha2>` | failed, no log | pushed while add_server was running | none needed in repo |
+| 3 | `<id>` | rebuild | `<sha2>` | success (66 s) | | |
+
+(Example from a real run.) After 5 failed attempts, stop and report the table and the last build log.
+
 ## After Deploy
 
 - Run the Verification list in `SKILL.md` against the temporary domain. Crawl every old URL and compare titles, not only status codes: Velocity answers unknown paths with the home page and HTTP 200.

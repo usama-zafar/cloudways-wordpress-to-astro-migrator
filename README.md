@@ -16,6 +16,7 @@ changed.
 - SEO fields (title, description, canonical, Open Graph image) from Yoast or Rank Math
 - A private GitHub repository, and a Velocity app that redeploys on every push to `main`
 - A `migration/` folder with the URL inventory, the diff against the old site, and any warnings
+- A deployment report: how many deploy attempts were made and why any earlier ones failed
 - `migration/COMPARISON.md`: a comparison sheet of the WordPress original vs the migrated Node.js site (parity per page, features, behaviour differences, known approximations, open items), also shared in the final report
 
 ## Requirements
@@ -61,7 +62,7 @@ Then ask your agent something like *"Migrate my WordPress site to Astro and depl
 | **3. Export** | `scripts/wp-export.mjs` converts posts and pages to Markdown with frontmatter and downloads referenced media | — |
 | **4. Design** | Rebuilds the layout. For sites made with the Cloudways AI builder, captures the rendered pages and turns them into templates (`scripts/build-templates.py`) | Sign off on screenshots |
 | **5. SEO and URLs** | Carries over meta tags, diffs old URLs against the build (target: zero missing), keeps the feed at `/feed/` | — |
-| **6. Deploy** | Creates the Velocity server and app through the Cloudways MCP, sets redirect rules, tests the temporary domain | **Approve the paid plan**, price, region and server name |
+| **6. Deploy** | Creates the Velocity server and app through the Cloudways MCP (or adds it to an existing Velocity server with free slots), retries failed deployments automatically, sets redirect rules, tests the temporary domain | **Approve the paid plan**, price, region and server name |
 | **7. Cutover** | You add the custom domain and update DNS. WordPress stays up as a rollback for 30 days | DNS |
 
 Two actions always wait for an explicit yes, even if you asked for the whole migration at once: creating
@@ -84,20 +85,26 @@ SFTP credentials and starting a paid Velocity plan.
    - Every old WordPress URL exists in the build
    - The build passes on Node 22 with no warnings
    - The page height and visible text match the live site
+   - Interactive builder widgets (video dialogs, filters, "load more", mobile menu) work without React
    - The exporter is regression-tested against `scripts/mock-wp-server.mjs`, an offline fake WordPress with
      known edge cases
 
 ## How the deployment works
 
 1. Velocity must see the private repo through the Cloudways GitHub connection. If it doesn't, the Cloudways
-   Deploy GitHub app needs access to that repo.
+   Deploy GitHub app needs access to that repo. The agent runs `gh auth setup-git` so later pushes work.
 2. The repo is detected as **Astro (static)**, built with npm, output folder `dist`, on Node 22.
 3. After your approval, the agent creates the Velocity server and app in one step. This takes about 6
    minutes.
 4. Velocity redirect rules map `/feed/` to `/feed.xml` (internal) and `/feed` to `/feed/` (301).
 5. The agent tests the temporary domain: every old URL, every linked file, the feed, the sitemap, and the
    phone-width layout.
-6. Auto-deploy is on, so every push to `main` rebuilds the site (about 25 seconds for a small site).
+6. Failed deployments are retried automatically (up to 5 attempts, no extra approval). Each failure is
+   diagnosed first: a build started while the server is still provisioning is cancelled or fails with no
+   log, so the agent waits for provisioning to finish and redeploys; a real build error is fixed in the repo
+   first. Every attempt is recorded, and the final report has a **Deployment attempts** table (how many
+   attempts, why the earlier ones failed, which one succeeded).
+7. Auto-deploy is on, so every push to `main` rebuilds the site (about 25 seconds to a minute for a small site).
 
 Velocity behaviours the skill plans around (details in `references/velocity-deploy.md`):
 
@@ -106,6 +113,8 @@ Velocity behaviours the skill plans around (details in `references/velocity-depl
   stays 200.
 - Static files are cached at the edge for a year on the temporary domain, so changed CSS needs a new file
   name.
+- The first build runs while the server is still being created and usually doesn't complete. The agent waits
+  for provisioning, then redeploys.
 
 ## Files
 

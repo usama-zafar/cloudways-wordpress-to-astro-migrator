@@ -70,7 +70,8 @@ def fields(p):
         'url': p['permalink'], 'title': esc(p['title']), 'excerpt': esc(p['excerpt']), 'img': p['img'],
         'cat': esc(CAT.get(p['cats'][0], p['cats'][0]) if p['cats'] else ''),
         'date_iso': d.strftime('%Y-%m-%dT%H:%M:%S'), 'date_long': f"{d.strftime('%B')} {d.day}, {d.year}",
-        'date_short': f"{d.strftime('%b')} {d.day}, {d.year}", 'author': esc(p['author']),
+        'date_short': f"{d.strftime('%b')} {d.day}, {d.year}", 'date_upper': f"{d.strftime('%b').upper()} {d.day}, {d.year}",
+        'author': esc(p['author']),
         'avatar': esc(AUTHOR_AVATAR.get(p['author'], '')),
     }
 
@@ -126,6 +127,11 @@ def slotify(h, posts, name):
     for p in slots:
         f = fields(p)
         cands = [region.find(x) for x in (f'href="{f["url"]}"', f'>{f["title"]}<', f'"{f["title"]}"', f'src="{f["img"]}"') if x]
+        # start a card at the <img that holds its src, so attributes before src (alt="<title>") land in the
+        # same segment and get templated too; otherwise card k keeps card k's alt in segment k-1 literally
+        si = region.find(f'src="{f["img"]}"') if f['img'] else -1
+        if si >= 0:
+            cands.append(region.rfind('<img', 0, si))
         starts.append(min(c for c in cands if c >= 0))
     assert starts == sorted(starts), f'{name}: slots out of order'
     out = region[:starts[0]]
@@ -135,7 +141,7 @@ def slotify(h, posts, name):
         seg = seg.replace(f'href="{f["url"]}"', f'href="%%{k}.url%%"')
         if f['img']:
             seg = seg.replace(f'src="{f["img"]}"', f'src="%%{k}.img%%"')
-        for key in ('title', 'excerpt', 'cat', 'date_iso', 'date_long', 'date_short', 'author', 'avatar'):
+        for key in ('title', 'excerpt', 'cat', 'date_iso', 'date_long', 'date_short', 'date_upper', 'author', 'avatar'):
             seg = text_sub(seg, f[key], f'%%{k}.{key}%%')
         out += seg
     return h[:start] + out + h[end:], slots
