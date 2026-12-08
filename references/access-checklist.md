@@ -81,9 +81,11 @@ project or session, never in this skill.
 
 Without the MCP, rows 5, 9, 10 and 11 fall back to the Cloudways UI (`references/velocity-deploy.md`).
 
-### 3. SFTP credential creation (approval gate, always ask)
+### 3. SFTP access (default path: always try it. The credential and allowlist changes are approval gates)
 
-Creating an SFTP/SSH user changes the user's Cloudways account and puts a new password in play. **Always ask
+SFTP is the primary way to reach the site's files: the full uploads folder, no HTTP rate limits, and no bot
+challenge. Always attempt it, and ask before each change to the user's account. Creating an SFTP/SSH user
+changes the user's Cloudways account and puts a new password in play. **Always ask
 for explicit approval first, even if the user said earlier "create SFTP credentials" or "do whatever is needed".**
 Ask with the `clarify` tool and show exactly what will happen, with the real values filled in:
 
@@ -97,6 +99,9 @@ Ask with the `clarify` tool and show exactly what will happen, with the real val
 
 Options: approve, skip SFTP (REST API only), or the user creates the credential themselves.
 
+If the user picks skip, mark row 5 Optional skipped and fall back to the REST API and HTTP media. Do not skip on
+your own: try SFTP first.
+
 Before asking, check what already exists: `app_credentials` (existing users) and `app_ssh_access_get`. If a
 usable credential already exists, ask to use it instead of creating a new one.
 
@@ -106,8 +111,23 @@ After approval:
    key only.
 2. `ssh_keys` > `ssh_key_create` with `app_creds_id`. Use a dedicated ed25519 key generated locally.
 3. `apps` > `app_ssh_access_update enable`, then poll `operation_status`.
-4. Save host, user, password, key path and app path to `~/.hermes/.env` (chmod 600). Add a `Host` alias to
-   `~/.ssh/config`.
+4. Save host, user, password, key path and app path to the runtime's credential store (Hermes: `~/.hermes/.env`,
+   chmod 600). Add a `Host` alias to `~/.ssh/config`. The local half is `scripts/sftp-access.sh`:
+   `keygen <alias>` (prints the public key to attach), `config <alias> <host> <user>`, `myip`, `test <alias>`,
+   `pull <alias> <dir>`. The host is the server's `public_ip` from `server_get`.
+5. **Allowlist this machine's IP when port 22 is blocked** (approval gate, second yes). Test the port first
+   (`bash -c 'echo > /dev/tcp/<ip>/22'` with a 10 second timeout). If it times out although SSH is enabled:
+   - `security` toolset, `security_get_whitelisted_ips` (read-only): note the current list and policy. Then
+     `security_check_blacklisted_ip` for this machine's IP (`sftp-access.sh myip`).
+   - Ask with `clarify` to set the SFTP allowlist: `security_update_whitelisted_ips` with `type: sftp`,
+     `ipPolicy: block_all` and the **full** list (existing IPs plus this machine's IP). The call replaces the
+     list, so an incomplete list can lock the user out. Show the final list in the prompt.
+   - Retest after about 30 seconds. In the field, port 22 opened right after the change.
+   - Tell the user at the end how to undo it (remove the IP, or set the policy back to what it was).
+6. The same applies to other blocks on the way to the site. If the REST API answers with an HTML challenge page
+   instead of JSON, first send a browser User-Agent. If it still fails, SFTP gives the files, and a database
+   or `wp-admin` export (Tools, Export) gives the content. Ask the user to allowlist the agent IP in the
+   Cloudways bot protection or security plugin only as the last resort.
 
 Verify with real connections and report both results:
 - `sftp -o BatchMode=yes -b - <alias>` listing `public_html/` -> SFTP Ready
@@ -154,7 +174,7 @@ the user must add this repo there.
 | 2 | WordPress Application Password connected (Editor or Administrator) | Required | Read drafts, private pages, authors and media metadata | Connection check 1 |
 | 3 | REST API reachable at `/wp-json/wp/v2/` | Required | Content export | Preflight 1. Allowlist in the security plugin or Cloudflare if blocked |
 | 4 | Cloudways MCP connected | Required on Cloudways | Find the app, create SFTP access, launch Velocity | Connection check 2 |
-| 5 | SFTP (and SSH with WP-CLI) | Optional, recommended, **approval gate** | Full uploads folder, faster export | Connection check 3. Never create it without approval |
+| 5 | SFTP (and SSH with WP-CLI) | Default path, try it first, **approval gates** (credential, IP allowlist) | Full uploads folder, no bot challenge, faster export | Connection check 3. Never create it or change the allowlist without approval |
 | 6 | SEO plugin in use (Yoast, Rank Math, none) | Required to know | Carry over meta titles, descriptions and canonicals | Detect from the plugin list or `/wp-json/` namespaces, then confirm |
 | 7 | GitHub owner and repo name | Required | Where the Astro project lives | User names them. Suggest `<login>/<site>-astro`, private |
 | 8 | GitHub authenticated locally (`gh` or token) | Required | Create the repo and push commits | Connection check 4a |

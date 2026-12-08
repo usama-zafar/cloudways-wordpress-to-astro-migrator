@@ -4,7 +4,9 @@
 // Usage (run from the Astro project root):
 //   npm i -D turndown turndown-plugin-gfm
 //   node wp-export.mjs --out . [--types posts,pages] [--no-media] [--status publish]
-//                      [--seo auto|yoast|rankmath|none] [--site <name>]
+//                      [--seo auto|yoast|rankmath|none] [--site <name>] [--uploads <dir>]
+//   --uploads <dir>  local copy of wp-content/uploads (scripts/sftp-access.sh pull). Media is copied from it first
+//                    and only fetched over HTTP when missing. Preferred: faster, and no bot challenge.
 //
 // Credentials, first match wins:
 //   --site <name>  uses WP_URL_<name> + WP_BASIC_AUTH_<name> (wordpress-mcp-auth format,
@@ -77,6 +79,7 @@ const OUT = path.resolve(args.out || '.');
 const TYPES = (args.types || 'posts,pages').split(',');
 const STATUS = args.status || 'publish';
 const MEDIA = !args['no-media'];
+const UPLOADS = typeof args.uploads === 'string' ? path.resolve(args.uploads) : '';  // --uploads <dir>: mirror of wp-content/uploads
 const SEO_MODE = args.seo || 'auto';
 
 if (!SITE || !AUTH.startsWith('Basic ')) {
@@ -323,7 +326,7 @@ async function exportType(type, lookups, permalinks) {
 
 async function downloadMedia() {
   const base = path.join(OUT, 'public/wp');
-  let ok = 0;
+  let ok = 0, fromMirror = 0;
   const failed = [];
   const entries = [...mediaQueue.entries()];
   for (let i = 0; i < entries.length; i += 8) {
@@ -332,6 +335,17 @@ async function downloadMedia() {
       try { dest = path.join(base, decodeURIComponent(rel)); } catch { dest = path.join(base, rel); }
       if (!path.resolve(dest).startsWith(base + path.sep)) { failed.push(`${url} (unsafe path)`); return; }
       try { await fs.access(dest); ok++; return; } catch {}
+      if (UPLOADS) {  // local mirror of wp-content/uploads (pulled over SFTP): copy, no HTTP
+        try {
+          const src = path.join(UPLOADS, decodeURIComponent(rel));
+          if (path.resolve(src).startsWith(UPLOADS + path.sep)) {
+            await fs.access(src);
+            await fs.mkdir(path.dirname(dest), { recursive: true });
+            await fs.copyFile(src, dest);
+            ok++; fromMirror++; return;
+          }
+        } catch {}
+      }
       try {
         const res = await fetch(url);
         if (!res.ok) throw new Error(String(res.status));
@@ -341,7 +355,7 @@ async function downloadMedia() {
       } catch (e) { failed.push(`${url} (${e.message})`); }
     }));
   }
-  console.log(`media: ${ok} saved, ${failed.length} failed`);
+  console.log(`media: ${ok} saved${UPLOADS ? ` (${fromMirror} from the SFTP mirror)` : ''}, ${failed.length} failed`);
   if (failed.length) await fs.writeFile(path.join(OUT, 'migration/media-failed.txt'), failed.join('\n') + '\n');
 }
 

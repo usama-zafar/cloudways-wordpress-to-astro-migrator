@@ -25,7 +25,7 @@ changed.
 | WordPress Application Password (Editor or Administrator) | Authenticated `users/me` call. Uses the WordPress MCP connection if one exists |
 | Cloudways MCP | Read-only Cloudways calls find the app and list Velocity plans |
 | GitHub | `gh` is logged in locally, **and** GitHub is connected in Cloudways for the same owner |
-| SFTP (optional) | Only created after you approve it |
+| SFTP (default path) | Always tried first. The credential and any IP allowlist change are created only after you approve each one |
 | Node 22 or newer | `node -v` |
 
 Credentials stay in the runtime's own store (Hermes: `~/.hermes/.env`. OpenClaw: `skills.entries.<key>.env` or the process environment) or in the WordPress MCP connection. The skill never asks you to paste a
@@ -117,7 +117,8 @@ references/velocity-deploy.md    Velocity settings, plans, deploying through the
 references/wvc-builder-sites.md  capturing and templating Cloudways AI builder sites
 references/runtime-compat.md     Hermes vs OpenClaw: tool names, paths, credential stores
 references/comparison-sheet.md   template for the mandatory WordPress vs Node.js comparison sheet
-scripts/wp-export.mjs            REST API to Markdown exporter (read only)
+scripts/wp-export.mjs            REST API to Markdown exporter (read only), `--uploads` copies media from the SFTP mirror
+scripts/sftp-access.sh           local SFTP helper: keygen, ssh config, myip, test, pull uploads
 scripts/build-templates.py       turns captured builder pages into Astro templates
 scripts/mock-wp-server.mjs       offline fake WordPress for testing the exporter
 ```

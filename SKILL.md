@@ -1,7 +1,7 @@
 ---
 name: cloudways-wordpress-to-astro-migrator
 description: Use when moving WordPress to Astro on Cloudways Velocity.
-version: 0.4.0
+version: 0.5.0
 author: Cloudways
 platforms: [macos, linux]
 metadata:
@@ -95,7 +95,7 @@ Load `references/access-checklist.md`. Start with the four **connection checks**
 
 1. **WordPress Application Password connected.** An authenticated `users/me?context=edit` returns an Editor or Administrator. Look for credentials from the WordPress MCP connection first (`WP_SITES` / `WP_URL_<name>` / `WP_BASIC_AUTH_<name>`), then `WP_SITE_URL` + `WP_USERNAME` + `WP_APP_PASSWORD`.
 2. **Cloudways MCP connected.** `mcp__cloudways__*` tools exist, and `app_list` finds the app (note its `server_id` and `app_id`). `velocity_plans_list` answers.
-3. **SFTP credential: approval gate.** Check existing credentials (`app_credentials`, `app_ssh_access_get`), then **always ask with `clarify` before creating one**, showing the app, the username and exactly what will change. If the user declines, mark it Optional skipped and continue with the REST API and HTTP media.
+3. **SFTP access: the default path, always try it (approval gate for the credential).** Check existing credentials (`app_credentials`, `app_ssh_access_get`) and reuse a usable one. Otherwise **ask with `clarify`** (5 minute wait) to create one, showing the app, the username and exactly what will change, then create it, attach a local key, enable SSH, and **allowlist this machine's public IP** if port 22 is blocked (second approval, it replaces the whole list). Verify with `scripts/sftp-access.sh test`. This is the access used for the media (`sftp-access.sh pull`, then `wp-export.mjs --uploads`) and it is what lets the agent reach a site whose REST API sits behind a bot challenge. Only if the user declines, mark it Optional skipped and continue with the REST API and HTTP media.
 4. **GitHub connected and authenticated.** Locally, `gh auth status` and `gh api user` work (otherwise use the device flow). In Cloudways, `velocity_vcs_connections_get` shows GitHub connected and active for the same owner.
 
 Then ask only what the checks can't answer, in this order, and wait for answers:
@@ -127,7 +127,7 @@ Then run the preflight in `references/access-checklist.md` (REST API reachabilit
 ### Phase 3. Export and convert content
 
 1. Run `scripts/wp-export.mjs` (see the script header for flags). It pages through the REST API, converts HTML to Markdown with Turndown, writes frontmatter and downloads referenced media into `public/wp/`. If the site is connected through the Cloudways WordPress MCP (`WP_SITES`, `WP_URL_<name>`, `WP_BASIC_AUTH_<name>` in `~/.hermes/.env`, see the `wordpress-mcp-auth` skill), pass `--site <name>` and skip asking for `WP_USERNAME`/`WP_APP_PASSWORD`. That connection counts as checklist rows 2 and 3, so confirm the role with `users/me?context=edit`.
-2. If server access exists, prefer `wp export` plus rsync of `wp-content/uploads` for the media step.
+2. **Use SFTP for media (default).** `scripts/sftp-access.sh pull <alias> <dir>` copies `public_html/wp-content/uploads` to a local folder, then pass `--uploads <dir>/uploads` to `wp-export.mjs`: media is copied from the mirror and only fetched over HTTP when missing (tested: 19 of 19 from the mirror, 0 failed). If a shell with WP-CLI exists, `wp export` is an alternative for content.
 3. Handle shortcodes. WordPress already renders core ones (`[gallery]`, `[caption]`, `[embed]`, `[audio]`, `[video]`) in `content.rendered`. Shortcodes from inactive or unregistered plugins stay raw: the script turns them into HTML comments (on the HTML, before Turndown, so Markdown links are safe and `<pre>`/`<code>` is skipped) and lists them in `migration/shortcodes-todo.md`. Bare bracket words like `[sic]` are kept as text and listed in `migration/warnings.txt`. Map recurring ones to Astro components.
 4. Read `migration/warnings.txt` and `migration/media-failed.txt` and report them to the user.
 5. Spot check 10 random posts against the live site (title, date, headings, images, links). Fix the converter and rerun if anything is off. Never hand edit hundreds of files.
