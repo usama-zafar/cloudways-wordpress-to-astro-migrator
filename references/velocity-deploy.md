@@ -68,8 +68,8 @@ Velocity behaviours to plan for:
 
 ## Deploy-retry loop (mandatory, automatic)
 
-After `velocity_plan_activate` (or `velocity_app_create`), never assume the first build worked. Loop, at most
-5 attempts, without asking the user again:
+After `velocity_plan_activate` (or `velocity_app_create`), never assume the first build worked. Loop
+without asking, at most **3 automatic attempts**. Never retry endlessly:
 
 1. Poll `operation_status` of the `add_server` operation until `is_completed: 1`. Do not push or redeploy
    before that: builds started during provisioning get `cancelled` or `failed` with no build log.
@@ -90,7 +90,12 @@ Record every attempt in a table and include it in the final report and in `migra
 | 2 | `<id>` | webhook (push) | `<sha2>` | failed, no log | pushed while add_server was running | none needed in repo |
 | 3 | `<id>` | rebuild | `<sha2>` | success (66 s) | | |
 
-(Example from a real run.) After 5 failed attempts, stop and report the table and the last build log.
+(Example from a real run.)
+
+If attempt 3 fails: stop. Ask with `clarify` in the prompt box (wait the full 5 minutes, never re-ask on
+timeout) for approval to make **2 more attempts**, showing the attempts table and the last failure cause.
+Yes: retry up to 2 more times. No or timeout: stop. After attempt 5 (the hard cap), stop and report the
+table and the last build log. Never go beyond 5, and never create a second paid server as a retry.
 
 ## After Deploy
 

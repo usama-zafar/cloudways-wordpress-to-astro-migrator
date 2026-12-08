@@ -99,7 +99,8 @@ SFTP credentials and starting a paid Velocity plan.
 4. Velocity redirect rules map `/feed/` to `/feed.xml` (internal) and `/feed` to `/feed/` (301).
 5. The agent tests the temporary domain: every old URL, every linked file, the feed, the sitemap, and the
    phone-width layout.
-6. Failed deployments are retried automatically (up to 5 attempts, no extra approval). Each failure is
+6. Failed deployments are retried automatically, at most 3 attempts. If the third fails, the agent asks in the
+   prompt box for approval to try 2 more (5 at most, never endless). Each failure is
    diagnosed first: a build started while the server is still provisioning is cancelled or fails with no
    log, so the agent waits for provisioning to finish and redeploys; a real build error is fixed in the repo
    first. Every attempt is recorded, and the final report has a **Deployment attempts** table (how many
