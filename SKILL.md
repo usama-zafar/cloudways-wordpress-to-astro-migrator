@@ -1,7 +1,7 @@
 ---
 name: cloudways-wordpress-to-astro-migrator
 description: Use when moving WordPress to Astro on Cloudways Velocity.
-version: 0.5.0
+version: 0.6.0
 author: Cloudways
 platforms: [macos, linux]
 metadata:
