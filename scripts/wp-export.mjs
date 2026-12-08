@@ -8,7 +8,7 @@
 //
 // Credentials, first match wins:
 //   --site <name>  uses WP_URL_<name> + WP_BASIC_AUTH_<name> (wordpress-mcp-auth format,
-//                  read from the environment or ~/.hermes/.env)
+//                  read from the environment, ~/.hermes/.env or ~/.openclaw/.env)
 //   WP_SITE_URL + WP_BASIC_AUTH ("Basic ...")
 //   WP_SITE_URL + WP_USERNAME + WP_APP_PASSWORD
 // Read only. Only sends GET requests. Never writes to WordPress.
@@ -37,16 +37,21 @@ import os from 'node:os';
 import TurndownService from 'turndown';
 import { gfm } from 'turndown-plugin-gfm';
 
+// Cloudways bot protection serves a JS challenge to the default Node User-Agent.
+const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+const _fetch = globalThis.fetch;
+globalThis.fetch = (url, opts = {}) => _fetch(url, { ...opts, headers: { 'User-Agent': UA, ...(opts.headers || {}) } });
+
 const args = Object.fromEntries(
   process.argv.slice(2).map((a, i, all) =>
     a.startsWith('--') ? [a.slice(2), all[i + 1] && !all[i + 1].startsWith('--') ? all[i + 1] : true] : []
   ).filter(e => e.length)
 );
 
-function hermesEnv() {
+function dotenv(file) {
   const out = {};
   try {
-    const text = readFileSync(path.join(os.homedir(), '.hermes/.env'), 'utf8');
+    const text = readFileSync(file, 'utf8');
     for (const line of text.split('\n')) {
       const m = line.match(/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
       if (m) out[m[1]] = m[2].trim().replace(/^(['"])(.*)\1$/, '$2');
@@ -54,7 +59,14 @@ function hermesEnv() {
   } catch {}
   return out;
 }
-const ENV = { ...hermesEnv(), ...process.env };
+// Hermes: ~/.hermes/.env. OpenClaw: variables arrive in process.env (skills.entries.<key>.env),
+// or from $OPENCLAW_STATE_DIR/.env / ~/.openclaw/.env if present. process.env wins.
+function runtimeEnv() {
+  const home = os.homedir();
+  const oc = path.join(process.env.OPENCLAW_STATE_DIR || path.join(home, '.openclaw'), '.env');
+  return { ...dotenv(oc), ...dotenv(path.join(home, '.hermes/.env')) };
+}
+const ENV = { ...runtimeEnv(), ...process.env };
 const SITE_NAME = typeof args.site === 'string' ? args.site : '';
 const SITE = ((SITE_NAME ? ENV[`WP_URL_${SITE_NAME}`] : ENV.WP_SITE_URL) || '').replace(/\/$/, '');
 const AUTH = SITE_NAME

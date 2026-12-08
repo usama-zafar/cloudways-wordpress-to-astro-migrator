@@ -1,7 +1,7 @@
 ---
 name: cloudways-wordpress-to-astro-migrator
 description: Use when moving WordPress to Astro on Cloudways Velocity.
-version: 0.3.0
+version: 0.4.0
 author: Cloudways
 platforms: [macos, linux]
 metadata:
@@ -9,6 +9,22 @@ metadata:
     tags: [wordpress, astro, migration, github, cloudways, velocity]
     category: devops
     requires_toolsets: [terminal]
+  openclaw:
+    requires:
+      bins: [node, git, curl]
+    envVars:
+      - name: WP_SITE_URL
+        required: false
+        description: WordPress site URL. Not needed when the site is connected through the WordPress MCP.
+      - name: WP_USERNAME
+        required: false
+        description: WordPress user with Editor or Administrator role (plain-variable fallback).
+      - name: WP_APP_PASSWORD
+        required: false
+        description: WordPress Application Password (plain-variable fallback). Never the main login password.
+      - name: GITHUB_TOKEN
+        required: false
+        description: Optional. Not needed when `gh auth login` was done.
 required_environment_variables:
   - name: WP_SITE_URL
     prompt: WordPress site URL (for example https://example.com)
@@ -32,6 +48,14 @@ required_environment_variables:
 
 Moves the content and design of a WordPress site into a fresh Astro project, pushes it to a new GitHub repository and prepares it for deployment on Cloudways Velocity.
 
+## Runtimes: Hermes and OpenClaw
+
+This skill runs on both **Hermes Agent** and **OpenClaw** (AgentSkills format). The procedure is the same. Only
+the tool names, where credentials live and where the skill is installed differ. Load
+`references/runtime-compat.md` at the start and use its mapping for: asking the user a question, calling the
+Cloudways MCP, finding credentials, and running the scripts. Wherever this file says `clarify`, `~/.hermes/.env`
+or `execute_tool`, read it as the Hermes name for that step.
+
 This skill does not copy WordPress code into GitHub. WordPress PHP, themes and plugins are not reused. Astro only needs the content (exported through the REST API) and the design (rebuilt as Astro components).
 
 ## When to Use
@@ -45,16 +69,27 @@ Do not use this skill as is for WooCommerce stores, membership sites or LMS site
 ## Golden Rules
 
 1. Phase 0 (access check) runs first, every time. Do not export, create repos or write files until the user has confirmed every required item.
-2. Never ask the user to paste secrets in a messaging chat. Ask them to set them with `hermes setup` or in `~/.hermes/.env` locally.
+2. Never ask the user to paste secrets in a messaging chat. Ask them to set them locally (Hermes: `hermes setup` or `~/.hermes/.env`. OpenClaw: `skills.entries.<key>.env` or the process environment, see `references/runtime-compat.md`).
 3. Never change the live WordPress site. All WordPress access is read only.
 4. Convert content with the script in `scripts/`, not with the LLM post by post. The LLM writes and fixes the converter, then spot checks the output. This keeps cost low and stops silent rewording of content.
 5. Never change DNS. The user does the cutover.
 6. Account changes are approval gates. Creating SFTP/SSH credentials and starting a paid Velocity plan each need an explicit yes for that specific action, even if the user asked for the whole migration up front.
-7. Never hard-code a site URL, server or app ID, username or credential into this skill or its scripts. Find them at run time (MCP calls, `~/.hermes/.env`, `src/data/wp.json`) and keep them in the project or `.env`.
+7. Never hard-code a site URL, server or app ID, username or credential into this skill or its scripts. Find them at run time (MCP calls, the credential store of the runtime, e.g. `~/.hermes/.env`, `src/data/wp.json`) and keep them in the project or `.env`.
+8. Every migration ends with a comparison sheet of WordPress original vs migrated Node.js site (Phase 6b). Share it with the user in the final report, always, even when the sites look identical. Never ship a migration without it.
+9. Paid Velocity plan: always ask which plan to deploy with `clarify`, listing every plan with its monthly price from `velocity_plans_list`, and wait for the answer (at least 5 minutes) before `velocity_plan_activate`. Never pick the plan for the user.
+10. Phase 0 always starts with the MCP setup question (Phase 0, Step 0): has the user added the Cloudways MCP and connected the site through the WordPress MCP? If not, guide them with the AI Agent, MCP paths. Ask it in the prompt box and never skip it, even when the tools already appear to be there.
+11. Every approval gate (SFTP user, allowlist change, paid plan, anything else needing a yes) is asked in the prompt box, waits the full 5 minutes (`approvals.timeout: 300`), and is never retried or rephrased on timeout. If a messaging channel is connected, say in the prompt that the same request was sent there. Check which channels are connected before claiming it was sent. Timeouts happened often in practice: if the user says "I'm here now", re-run the same step.
 
 ## Procedure
 
 ### Phase 0. Access check (mandatory, ask before anything else)
+
+**Step 0. MCP setup question (always, first, in the prompt box).** Before any other call, ask with `clarify` (wait the full 5 minutes, see rule 11) whether the user has already done both:
+
+1. Added the **Cloudways MCP**: Cloudways platform, **AI Agent, MCP, Cloudways MCP**.
+2. Connected the website through the **WordPress MCP**: Cloudways platform, **AI Agent, MCP, WordPress MCP**, then pick the site.
+
+Options: both done / only Cloudways MCP / only WordPress MCP / neither. If the answer is anything but "both done", guide the user through the missing step(s) with the paths above, then ask again. Do not continue until they say both are done. Never rely on the answer alone: confirm with the real checks below (`mcp__cloudways__*` tools listed, `app_list` returns the app, `WP_SITES` / `WP_URL_<name>` / `WP_BASIC_AUTH_<name>` present in `~/.hermes/.env`, `users/me?context=edit` returns an Editor or Administrator). If the user says yes but a check fails, say which check failed and what it returned, and guide them again.
 
 Load `references/access-checklist.md`. Start with the four **connection checks**. Each one is a real call, and you report what it returned:
 
@@ -128,6 +163,15 @@ If the Cloudways MCP and the Cloudways GitHub connection both passed Phase 0, de
 
 After the user confirms the app is live, run the verification below against the temporary domain.
 
+### Phase 6b. Comparison sheet (mandatory, always)
+
+After the deployed site passes verification, load `references/comparison-sheet.md` and build
+`migration/COMPARISON.md` from its template: at a glance, page-by-page parity (desktop and phone), features,
+behaviour differences, known approximations, not checked, open items. Fill it with real evidence (parity-check
+output, counts, crawl results, headers), commit and push it, and paste the same tables into the final report.
+If a row was not measured, write **Not checked**. Do not hide differences: a short, honest sheet beats a long
+reassuring one.
+
 ### Phase 7. Cutover (user led)
 
 1. User adds the custom domain in Velocity and updates DNS as shown in the Cloudways UI.
@@ -150,9 +194,14 @@ After the user confirms the app is live, run the verification below against the 
 - **Masked values in file views.** Secret-looking code (`Authorization: AUTH`, `Bearer $GITHUB_TOKEN`) can show up as `***` when files are read through tools. Check the bytes on disk (`sed -n Np file | od -c`) before reporting it as a syntax error, and copy unchanged reference files with `cp` instead of retyping them, so the masked text doesn't get written into the file.
 - **Cloudways server access via MCP.** Create a dedicated credential (`apps` toolset `app_credentials_create`), then attach a locally generated ed25519 key to it (`ssh_keys` toolset `ssh_key_create` with `app_creds_id`) and connect with the key only. Save host, user and password to `~/.hermes/.env` (chmod 600) and add a `Host` entry to `~/.ssh/config`. SFTP works right away, chrooted to the app root (`public_html/` is relative). `app_ssh_access_update enable` can report "Operation completed" while shell stays off (`Shell access is disabled !`). Retry once at most, then ask the user to enable SSH for that credential in the Cloudways UI (Application, Access Details). Do not claim shell works because the user says SSH is on: check `app_ssh_access_get` and an actual `ssh host 'echo ok'`. The AI Agent's MCP screen is not the app's SSH toggle. Without a shell there is no WP-CLI, so you can't create an Application Password from the server.
 - **Cloudways WP AI Builder sites.** A `wvc-theme` theme, `wvc_template` post type and `wvc/v1` REST namespace mean the site was made with the Cloudways AI builder. Don't rebuild the design by hand: capture the hydrated DOM, template it with `scripts/build-templates.py` and round-trip check it. See `references/wvc-builder-sites.md`.
-- **`write_file` is limited to `~/.hermes`** (HERMES_WRITE_SAFE_ROOT). Write project files in the scratch dir and `cp` them into the project with the terminal.
+- **Hermes only: `write_file` is limited to `~/.hermes`** (HERMES_WRITE_SAFE_ROOT). Write project files in the scratch dir and `cp` them into the project with the terminal.
 - **Visual parity checks.** Run `scripts/parity-check.mjs` with local puppeteer rather than the shared browser, which can drop the connection on long full-page captures. If `npx puppeteer browsers install` leaves an empty folder, unzip the downloaded zip with Python `zipfile` (keeping file modes), then pass the binary as `CHROME`.
 - **Node 22 check.** Velocity builds on Node 22. Download the official `node-v22.x-linux-x64.tar.gz` (the `.xz` needs `xz`, which may be missing), check the SHA256, then run `npm install && npm run build` in a clean copy.
+- **Bot challenge on `/wp-json/`.** Cloudways bot protection can answer the REST API with HTTP 200 and an HTML "One moment, please..." page for the default curl/Node/Python User-Agent. Authentication is not the problem. Send a normal browser `User-Agent` on every request (the exporter wraps `fetch` to do this, media downloads included) before asking the user to allowlist anything.
+- **SFTP port 22 times out although SSH is enabled and the policy is `allow_all`.** Check `security_get_whitelisted_ips`, then set the SFTP allowlist to `block_all` with this machine's public IP (`security_update_whitelisted_ips`, replaces the whole list, needs the user's yes). Port 22 opened within 30 seconds. SFTP then works with the key. Shell can stay "disabled", which is fine.
+- **Non-default Cloudways tools** (`app_credentials_create`, `ssh_key_create`, `security_*`, `velocity_*`, `app_web_rules_update`) are called through `mcp__cloudways__execute_tool` with `toolset`, `tool_name`, `arguments`. `tool_call` on them directly fails. `get_toolset_tools` takes `toolset`.
+- **`app_web_rules_update` 422 "operation already in progress".** A push triggers an auto-deploy build (`node_build`). Poll `operation_status` until it completes, then retry.
+- **Chip detection in `build-templates.py`.** Builder badges put `data-index` after `class`, so a regex that assumes `class` follows it finds no chips. Match `data-index` anywhere in the attribute list, and drop the empty `<figure>` for posts with no featured image, otherwise an empty `src` shows as a broken image.
 - **Secrets in the repo.** Never commit `.env`, Application Passwords or tokens. Add `.env` to `.gitignore` before the first commit.
 
 ## Verification
@@ -166,6 +215,7 @@ After the user confirms the app is live, run the verification below against the 
 - Every `src`/`href` path linked from the built pages returns 200 on the deployed domain
 - Lighthouse on the temporary domain is at or above the old site for Performance and SEO
 - `/sitemap-index.xml` and `/feed/` resolve on the temporary domain
+- `migration/COMPARISON.md` exists, is filled with real evidence, was shared with the user, and lists every known difference between the WordPress original and the migrated Node.js site
 - User signed off on design and did the DNS cutover themselves
 
 ## Maintaining This Skill

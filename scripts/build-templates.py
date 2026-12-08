@@ -245,12 +245,15 @@ if os.path.exists(post_file):
     h = h[:w] + h[w:h.find('>', w) + 1] + '%%content%%</div>' + h[we:]
 
     def chip_loop(h, names, token, prefix=''):
-        """Replace the run of <span data-index="N" class="X">name</span> chips with a token; return class X."""
+        """Replace the run of chips <span ... data-index="N" ...>name</span> with a token.
+        data-index can sit anywhere in the attribute list. Returns the attribute string without data-index."""
         for nm in names:
-            m = re.search(rf'<span data-index="0" class="([^"]*)">{re.escape(prefix + esc(nm))}</span>', h)
+            m = re.search(rf'<span\b([^>]*?)\s?data-index="0"([^>]*)>{re.escape(prefix + esc(nm))}</span>', h)
             if m:
-                cls = m.group(1)
-                return re.sub(rf'(?:<span data-index="\d+" class="{re.escape(cls)}">[^<]+</span>)+', token, h, count=1), cls
+                g1, g2 = m.group(1), m.group(2)
+                attrs = (g1.strip() + ' ' + g2.strip()).strip()
+                run = rf'(?:<span\b{re.escape(g1)}\s?data-index="\d+"{re.escape(g2)}>[^<]+</span>)+'
+                return re.sub(run, token, h, count=1), attrs
         return h, None
 
     h, chip_cat = chip_loop(h, [CAT.get(c, c) for c in p['cats']], '%%cats%%')

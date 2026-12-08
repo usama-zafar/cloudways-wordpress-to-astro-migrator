@@ -7,7 +7,26 @@ the call returned. Don't report what the user said or what you expect. Several o
 already exist on a Cloudways account, so check before asking the user to set anything up.
 
 Never write site URLs, IDs, usernames or credentials into this skill. Find them at run time and keep them in
-`~/.hermes/.env` or the project.
+the runtime's credential store (Hermes `~/.hermes/.env`, OpenClaw `skills.entries.<key>.env`, see
+`runtime-compat.md`) or the project.
+
+## Step 0: ask the user about the two MCP connections (prompt box, always)
+
+Ask with `clarify` (Hermes) or the runtime's ask-user tool (OpenClaw, see `runtime-compat.md`) before the connection checks:
+
+> Have you added the Cloudways MCP (AI Agent, MCP, Cloudways MCP) and connected your website through the
+> WordPress MCP (AI Agent, MCP, WordPress MCP)?
+
+Options: both done / only Cloudways MCP / only WordPress MCP / neither. For anything but both done, guide:
+
+- **Cloudways MCP:** in the Cloudways platform open AI Agent, then MCP, then Cloudways MCP, and add or enable it
+  for this agent. If the tools are still missing, use `manage_connections` (`status`, `install`, `enable`,
+  `authorize`, see check 2).
+- **WordPress MCP:** in the Cloudways platform open AI Agent, then MCP, then WordPress MCP, and connect the
+  website to migrate. This writes `WP_SITES`, `WP_URL_<name>` and `WP_BASIC_AUTH_<name>` for the site (see the
+  `wordpress-mcp-auth` skill). The user never pastes a password in chat.
+
+The answer is not evidence. The connection checks below decide whether each one is Ready.
 
 ## Connection Checks (run first, in this order)
 

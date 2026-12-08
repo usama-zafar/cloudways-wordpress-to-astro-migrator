@@ -16,6 +16,7 @@ changed.
 - SEO fields (title, description, canonical, Open Graph image) from Yoast or Rank Math
 - A private GitHub repository, and a Velocity app that redeploys on every push to `main`
 - A `migration/` folder with the URL inventory, the diff against the old site, and any warnings
+- `migration/COMPARISON.md`: a comparison sheet of the WordPress original vs the migrated Node.js site (parity per page, features, behaviour differences, known approximations, open items), also shared in the final report
 
 ## Requirements
 
@@ -27,16 +28,28 @@ changed.
 | SFTP (optional) | Only created after you approve it |
 | Node 22 or newer | `node -v` |
 
-Credentials stay in `~/.hermes/.env` (or the WordPress MCP connection). The skill never asks you to paste a
+Credentials stay in the runtime's own store (Hermes: `~/.hermes/.env`. OpenClaw: `skills.entries.<key>.env` or the process environment) or in the WordPress MCP connection. The skill never asks you to paste a
 password or token into chat, and none are stored in the skill.
 
 ## Install
+
+Works on **Hermes Agent** and **OpenClaw**. The procedure is the same, see `references/runtime-compat.md` for
+the tool and path differences.
+
+Hermes:
 
 ```bash
 git clone https://github.com/<owner>/cloudways-wordpress-to-astro-migrator ~/.hermes/skills/cloudways-wordpress-to-astro-migrator
 ```
 
-Then ask Hermes something like *"Migrate my WordPress site to Astro and deploy it on Velocity."*
+OpenClaw:
+
+```bash
+openclaw skills install git:<owner>/cloudways-wordpress-to-astro-migrator          # this workspace
+openclaw skills install git:<owner>/cloudways-wordpress-to-astro-migrator --global # all local agents
+```
+
+Then ask your agent something like *"Migrate my WordPress site to Astro and deploy it on Velocity."*
 
 ## The steps
 
@@ -102,6 +115,8 @@ references/access-checklist.md   Phase 0 connection checks, approval gates, repo
 references/astro-structure.md    folder layout, content schema, permalink routing, config
 references/velocity-deploy.md    Velocity settings, plans, deploying through the Cloudways MCP
 references/wvc-builder-sites.md  capturing and templating Cloudways AI builder sites
+references/runtime-compat.md     Hermes vs OpenClaw: tool names, paths, credential stores
+references/comparison-sheet.md   template for the mandatory WordPress vs Node.js comparison sheet
 scripts/wp-export.mjs            REST API to Markdown exporter (read only)
 scripts/build-templates.py       turns captured builder pages into Astro templates
 scripts/mock-wp-server.mjs       offline fake WordPress for testing the exporter
